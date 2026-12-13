@@ -1,0 +1,6 @@
+{
+  "name": "Fujitec Petrol Claim",
+  "description": "Transport reimbursement and petrol claim management system for Fujitec India Pvt. Ltd. field staff, with automated mileage calculations, approval workflows, and corporate Excel/PDF exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

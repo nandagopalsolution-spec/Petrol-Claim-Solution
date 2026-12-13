@@ -1,0 +1,586 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Bootstrapped Admin uses verified runtime email with zero DB lookups (safe for list queries)
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email in ['nanda.emee@gmail.com', 'nanda.gopal@fujitec.co.in'];
+    }
+
+    function hasRoleDoc() {
+      return isVerified() && exists(/databases/$(database)/documents/roles/$(request.auth.uid));
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (hasRoleDoc() && getUserRole() == 'Admin');
+    }
+
+    function isChecker() {
+      return isAdmin() || (hasRoleDoc() && getUserRole() == 'Checker');
+    }
+
+    function isApprover() {
+      return isAdmin() || (hasRoleDoc() && getUserRole() == 'Approver');
+    }
+
+    function isReviewer() {
+      return isChecker() || isApprover();
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNonNeg(data, field) {
+      return !(field in data) || data[field] == null || isNonNegNumber(data[field]);
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'efNo', 'department', 'employeeClass', 'role', 'canEditRate', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'efNo', 'department', 'designation', 'employeeClass', 'reportingManager', 'residence', 'office', 'role', 'canEditRate', 'isActive', 'signatureDataUrl', 'monthlyTargetLimit', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.efNo is string && data.efNo.size() <= 20
+        && data.department is string && data.department.size() <= 80
+        && isValidOptionalString(data, 'designation', 80)
+        && data.employeeClass in ['Exe', 'Gen']
+        && isValidOptionalString(data, 'reportingManager', 120)
+        && isValidOptionalString(data, 'residence', 150)
+        && isValidOptionalString(data, 'office', 150)
+        && data.role in ['Employee', 'Checker', 'Approver', 'Admin']
+        && data.canEditRate is bool
+        && data.isActive is bool
+        && isValidOptionalString(data, 'signatureDataUrl', 150000)
+        && (!('monthlyTargetLimit' in data) || data.monthlyTargetLimit == null || (isNonNegNumber(data.monthlyTargetLimit) && data.monthlyTargetLimit <= 10000000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoleAssignment(data) {
+      return data.keys().hasAll(['uid', 'role', 'canEditRate', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'role', 'canEditRate', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.role in ['Employee', 'Checker', 'Approver', 'Admin']
+        && data.canEditRate is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'registrationNumber', 'normalizedReg', 'type', 'ratePerKm', 'effectiveFrom', 'rateHistory', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'registrationNumber', 'normalizedReg', 'type', 'ratePerKm', 'effectiveFrom', 'rateHistory', 'isActive', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.registrationNumber is string && data.registrationNumber.size() >= 2 && data.registrationNumber.size() <= 30
+        && data.normalizedReg is string && data.normalizedReg.size() >= 2 && data.normalizedReg.size() <= 30 && data.normalizedReg.matches('^[A-Z0-9]+$')
+        && data.type in ['Car', 'Motor Cycle']
+        && isNonNegNumber(data.ratePerKm) && data.ratePerKm <= 500
+        && data.effectiveFrom is string && data.effectiveFrom.size() <= 20
+        && data.rateHistory is list && data.rateHistory.size() > 0 && data.rateHistory.size() <= 50 && data.rateHistory[0] is map
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLocation(data) {
+      return data.keys().hasAll(['id', 'name', 'normalizedName', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'normalizedName', 'address', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 160
+        && isValidOptionalString(data, 'address', 240)
+        && data.isActive is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRouteDistance(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'fromLocation', 'toLocation', 'routeKey', 'distanceKm', 'usageCount', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'fromLocation', 'toLocation', 'routeKey', 'distanceKm', 'usageCount', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.fromLocation is string && data.fromLocation.size() >= 1 && data.fromLocation.size() <= 160
+        && data.toLocation is string && data.toLocation.size() >= 1 && data.toLocation.size() <= 160
+        && data.routeKey is string && data.routeKey.size() >= 3 && data.routeKey.size() <= 340
+        && isNonNegNumber(data.distanceKm) && data.distanceKm <= 2000
+        && isNonNegNumber(data.usageCount)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSignOff(data, field) {
+      return !(field in data) || data[field] == null || (
+        data[field] is map
+        && data[field].keys().hasAll(['uid', 'name', 'signedAt'])
+        && data[field].keys().hasOnly(['uid', 'name', 'role', 'signedAt', 'remarks'])
+        && isValidId(data[field].uid)
+        && data[field].name is string && data[field].name.size() <= 120
+        && data[field].signedAt is string && data[field].signedAt.size() <= 40
+      );
+    }
+
+    function isValidClaimMonth(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'monthKey', 'claimantName', 'claimantEfNo', 'claimantDept', 'claimantClass', 'status', 'totalKm', 'totalAmount', 'entryCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'monthKey', 'claimantName', 'claimantEfNo', 'claimantDept', 'claimantClass', 'residence', 'office', 'vehicleNo', 'status', 'remarks', 'checkedBy', 'approvedBy', 'issuedBy', 'totalKm', 'totalAmount', 'entryCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && data.claimantName is string && data.claimantName.size() >= 1 && data.claimantName.size() <= 120
+        && data.claimantEfNo is string && data.claimantEfNo.size() <= 20
+        && data.claimantDept is string && data.claimantDept.size() <= 80
+        && data.claimantClass in ['Exe', 'Gen']
+        && isValidOptionalString(data, 'residence', 150)
+        && isValidOptionalString(data, 'office', 150)
+        && isValidOptionalString(data, 'vehicleNo', 30)
+        && data.status in ['Draft', 'Submitted', 'Checked', 'Approved', 'Issued', 'Rejected']
+        && isValidOptionalString(data, 'remarks', 500)
+        && isValidSignOff(data, 'checkedBy')
+        && isValidSignOff(data, 'approvedBy')
+        && isValidSignOff(data, 'issuedBy')
+        && isNonNegNumber(data.totalKm)
+        && isNonNegNumber(data.totalAmount)
+        && isNonNegNumber(data.entryCount)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClaimEntry(data, claimMonthId) {
+      return data.keys().hasAll(['id', 'claimMonthId', 'ownerId', 'date', 'entryTime', 'vehicleId', 'vehicleReg', 'vehicleType', 'ratePerKm', 'fromLocation', 'toLocation', 'netKm', 'parking', 'others', 'bus', 'train', 'taxiAuto', 'mileageAmount', 'totalAmount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'claimMonthId', 'ownerId', 'date', 'entryTime', 'vehicleId', 'vehicleReg', 'vehicleType', 'ratePerKm', 'fromLocation', 'toLocation', 'returnFrom', 'returnTo', 'odometerFrom', 'odometerTo', 'netKm', 'parking', 'others', 'bus', 'train', 'taxiAuto', 'mileageAmount', 'totalAmount', 'remarks', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.claimMonthId == claimMonthId
+        && isValidId(data.ownerId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.entryTime is string && data.entryTime.size() <= 32
+        && isValidId(data.vehicleId)
+        && data.vehicleReg is string && data.vehicleReg.size() <= 30
+        && data.vehicleType in ['Car', 'Motor Cycle']
+        && isNonNegNumber(data.ratePerKm) && data.ratePerKm <= 500
+        && data.fromLocation is string && data.fromLocation.size() >= 1 && data.fromLocation.size() <= 160
+        && data.toLocation is string && data.toLocation.size() >= 1 && data.toLocation.size() <= 160
+        && isValidOptionalString(data, 'returnFrom', 160)
+        && isValidOptionalString(data, 'returnTo', 160)
+        && isValidOptionalNonNeg(data, 'odometerFrom')
+        && isValidOptionalNonNeg(data, 'odometerTo')
+        && isNonNegNumber(data.netKm) && data.netKm <= 2000
+        && isNonNegNumber(data.parking)
+        && isNonNegNumber(data.others)
+        && isNonNegNumber(data.bus)
+        && isNonNegNumber(data.train)
+        && isNonNegNumber(data.taxiAuto)
+        && isNonNegNumber(data.mileageAmount)
+        && isNonNegNumber(data.totalAmount)
+        && isValidOptionalString(data, 'remarks', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalSettings(data) {
+      return data.keys().hasAll(['defaultCarRate', 'defaultBikeRate', 'dailyKmLimit', 'sessionTimeoutMinutes', 'companyName', 'updatedAt'])
+        && data.keys().hasOnly(['defaultCarRate', 'defaultBikeRate', 'dailyKmLimit', 'sessionTimeoutMinutes', 'companyName', 'allowBillingCycleOverlapDays', 'updatedAt'])
+        && isNonNegNumber(data.defaultCarRate)
+        && isNonNegNumber(data.defaultBikeRate)
+        && isNonNegNumber(data.dailyKmLimit)
+        && isNonNegNumber(data.sessionTimeoutMinutes)
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
+        && isValidOptionalNonNeg(data, 'allowBillingCycleOverlapDays')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorId', 'actorName', 'actorRole', 'action', 'entityType', 'entityId', 'details', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorId', 'actorName', 'actorRole', 'action', 'entityType', 'entityId', 'details', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.actorId)
+        && data.actorId == request.auth.uid
+        && data.actorName is string && data.actorName.size() <= 120
+        && data.actorRole is string && data.actorRole.size() <= 30
+        && data.action is string && data.action.size() <= 80
+        && data.entityType is string && data.entityType.size() <= 50
+        && data.entityId is string && data.entityId.size() <= 128
+        && data.details is string && data.details.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recipientUid', 'category', 'title', 'message', 'type', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recipientUid', 'recipientRole', 'category', 'title', 'message', 'remarks', 'claimMonthId', 'monthKey', 'claimAmount', 'actorName', 'type', 'read', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.recipientUid)
+        && (!('recipientRole' in data) || data.recipientRole == null || data.recipientRole in ['Employee', 'Checker', 'Approver', 'Admin'])
+        && data.category in ['approved', 'rejected', 'returned', 'checked', 'issued', 'submitted', 'system']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && isValidOptionalString(data, 'remarks', 500)
+        && isValidOptionalString(data, 'claimMonthId', 128)
+        && isValidOptionalString(data, 'monthKey', 7)
+        && isValidOptionalNonNeg(data, 'claimAmount')
+        && isValidOptionalString(data, 'actorName', 120)
+        && data.type in ['info', 'success', 'warning', 'error']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Collection Security Rules
+
+    // Health check document for startup testConnection()
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    // Users (PII strictly isolated to Owner or Admin)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().role == 'Employee'
+            && incoming().canEditRate == false
+            && incoming().isActive == true
+          )
+        );
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().canEditRate == existing().canEditRate
+            && incoming().isActive == existing().isActive
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'efNo', 'department', 'designation', 'employeeClass', 'reportingManager', 'residence', 'office', 'signatureDataUrl', 'monthlyTargetLimit', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Trusted RBAC Roles (Admin writable only)
+    match /roles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(userId)
+        && isValidRoleAssignment(incoming())
+        && incoming().uid == userId
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Vehicles & Rates
+    match /vehicles/{vehicleId} {
+      allow get: if isSignedIn() && isValidId(vehicleId) && (existing().ownerId == request.auth.uid || isAdmin() || isReviewer());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerified()
+        && isValidId(vehicleId)
+        && isValidVehicle(incoming())
+        && incoming().id == vehicleId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(vehicleId)
+        && isValidVehicle(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['registrationNumber', 'normalizedReg', 'type', 'ratePerKm', 'effectiveFrom', 'rateHistory', 'isActive', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(vehicleId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Master Locations
+    match /locations/{locationId} {
+      allow get: if isSignedIn() && isValidId(locationId) && (existing().isActive == true || existing().createdBy == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().isActive == true || existing().createdBy == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerified()
+        && isValidId(locationId)
+        && isValidLocation(incoming())
+        && incoming().id == locationId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(locationId)
+        && isValidLocation(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().createdBy == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'address', 'isActive', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(locationId);
+    }
+
+    // Route Distance Master
+    match /routeDistances/{routeId} {
+      allow get: if isSignedIn() && isValidId(routeId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerified()
+        && isValidId(routeId)
+        && isValidRouteDistance(incoming())
+        && incoming().id == routeId
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(routeId)
+        && isValidRouteDistance(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fromLocation', 'toLocation', 'routeKey', 'distanceKm', 'usageCount', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(routeId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Monthly Claim Sheets
+    match /claimMonths/{claimMonthId} {
+      allow get: if isSignedIn() && isValidId(claimMonthId) && (existing().ownerId == request.auth.uid || isAdmin() || isReviewer());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerified()
+        && isValidId(claimMonthId)
+        && isValidClaimMonth(incoming())
+        && incoming().id == claimMonthId
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'Draft'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(claimMonthId)
+        && isValidClaimMonth(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().monthKey == existing().monthKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Admin Escape Hatch (can unlock or correct any month)
+          isAdmin() || (
+            // Terminal State Lock: Issued cannot be modified by non-Admin
+            existing().status != 'Issued' && (
+              // Action 1: Owner updates draft/rejected totals & header metadata
+              (
+                existing().ownerId == request.auth.uid
+                && existing().status in ['Draft', 'Rejected']
+                && incoming().status == existing().status
+                && incoming().diff(existing()).affectedKeys().hasOnly(['claimantName', 'claimantEfNo', 'claimantDept', 'claimantClass', 'residence', 'office', 'vehicleNo', 'totalKm', 'totalAmount', 'entryCount', 'updatedAt'])
+              ) ||
+              // Action 2: Owner submits Draft/Rejected claim for review
+              (
+                existing().ownerId == request.auth.uid
+                && existing().status in ['Draft', 'Rejected']
+                && incoming().status == 'Submitted'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'totalKm', 'totalAmount', 'entryCount', 'updatedAt'])
+              ) ||
+              // Action 3: Checker verifies or returns Submitted claim
+              (
+                isChecker()
+                && existing().status == 'Submitted'
+                && incoming().status in ['Checked', 'Rejected']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'checkedBy', 'updatedAt'])
+              ) ||
+              // Action 4: Approver approves or returns Checked claim
+              (
+                isApprover()
+                && existing().status == 'Checked'
+                && incoming().status in ['Approved', 'Rejected']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'approvedBy', 'updatedAt'])
+              ) ||
+              // Action 5: Approver/Issuer issues Approved claim
+              (
+                isApprover()
+                && existing().status == 'Approved'
+                && incoming().status in ['Issued', 'Rejected']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'issuedBy', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(claimMonthId);
+
+      // Subcollection: Claim Entries (Enforces Pillar 1 Master Gate against parent ClaimMonth)
+      match /entries/{entryId} {
+        allow get: if isSignedIn() && isValidId(claimMonthId) && isValidId(entryId)
+          && (existing().ownerId == request.auth.uid || isAdmin() || isReviewer());
+        allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isVerified()
+          && isValidId(claimMonthId)
+          && isValidId(entryId)
+          && isValidClaimEntry(incoming(), claimMonthId)
+          && incoming().id == entryId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/claimMonths/$(claimMonthId))
+          && (
+            isAdmin() || (
+              get(/databases/$(database)/documents/claimMonths/$(claimMonthId)).data.ownerId == request.auth.uid
+              && get(/databases/$(database)/documents/claimMonths/$(claimMonthId)).data.status in ['Draft', 'Rejected']
+            )
+          );
+
+        allow update: if isVerified()
+          && isValidId(claimMonthId)
+          && isValidId(entryId)
+          && isValidClaimEntry(incoming(), claimMonthId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().claimMonthId == existing().claimMonthId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              existing().ownerId == request.auth.uid
+              && get(/databases/$(database)/documents/claimMonths/$(claimMonthId)).data.ownerId == request.auth.uid
+              && get(/databases/$(database)/documents/claimMonths/$(claimMonthId)).data.status in ['Draft', 'Rejected']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'entryTime', 'vehicleId', 'vehicleReg', 'vehicleType', 'ratePerKm', 'fromLocation', 'toLocation', 'returnFrom', 'returnTo', 'odometerFrom', 'odometerTo', 'netKm', 'parking', 'others', 'bus', 'train', 'taxiAuto', 'mileageAmount', 'totalAmount', 'remarks', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerified()
+          && isValidId(claimMonthId)
+          && isValidId(entryId)
+          && (
+            isAdmin() || (
+              existing().ownerId == request.auth.uid
+              && get(/databases/$(database)/documents/claimMonths/$(claimMonthId)).data.ownerId == request.auth.uid
+              && get(/databases/$(database)/documents/claimMonths/$(claimMonthId)).data.status in ['Draft', 'Rejected']
+            )
+          );
+      }
+    }
+
+    // Global Settings
+    match /settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && settingId == 'global';
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'global'
+        && isValidGlobalSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Audit Logs (Append-Only)
+    match /auditLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().actorId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().actorId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // In-App Claim Notifications (Scoped strictly to recipient or Admin)
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (existing().recipientUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().recipientUid == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().id == notificationId
+        && incoming().createdAt == request.time
+        && (incoming().recipientUid == request.auth.uid || isReviewer() || isAdmin());
+
+      allow update: if isVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() || (
+            existing().recipientUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          )
+        );
+
+      allow delete: if isVerified()
+        && isValidId(notificationId)
+        && (existing().recipientUid == request.auth.uid || isAdmin());
+    }
+  }
+}

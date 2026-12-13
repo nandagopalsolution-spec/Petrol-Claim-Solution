@@ -1,0 +1,250 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Employee profile and authentication metadata with PII isolation",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "efNo": { "type": "string", "maxLength": 20 },
+        "department": { "type": "string", "maxLength": 80 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "employeeClass": { "type": "string", "enum": ["Exe", "Gen"] },
+        "reportingManager": { "type": "string", "maxLength": 120 },
+        "residence": { "type": "string", "maxLength": 150 },
+        "office": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "enum": ["Employee", "Checker", "Approver", "Admin"] },
+        "canEditRate": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "signatureDataUrl": { "type": "string", "maxLength": 150000 },
+        "monthlyTargetLimit": { "type": "number", "description": "Optional personal monthly transport reimbursement spending target in INR" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "efNo", "department", "employeeClass", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "RoleAssignment": {
+      "title": "RoleAssignment",
+      "description": "Trusted RBAC role record manageable only by Admin",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["Employee", "Checker", "Approver", "Admin"] },
+        "canEditRate": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "canEditRate", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Registered vehicle with unique registration number and rate history",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "registrationNumber": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "normalizedReg": { "type": "string", "minLength": 2, "maxLength": 30, "pattern": "^[A-Z0-9]+$" },
+        "type": { "type": "string", "enum": ["Car", "Motor Cycle"] },
+        "ratePerKm": { "type": "number" },
+        "effectiveFrom": { "type": "string", "maxLength": 20 },
+        "rateHistory": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "registrationNumber", "normalizedReg", "type", "ratePerKm", "effectiveFrom", "rateHistory", "isActive", "createdAt", "updatedAt"]
+    },
+    "Location": {
+      "title": "Location",
+      "description": "Master site or building location (case-insensitive unique)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "normalizedName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 240 },
+        "isActive": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "normalizedName", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RouteDistance": {
+      "title": "RouteDistance",
+      "description": "Learned bidirectional distance in km between two locations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromLocation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "toLocation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "routeKey": { "type": "string", "minLength": 3, "maxLength": 340 },
+        "distanceKm": { "type": "number" },
+        "usageCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "fromLocation", "toLocation", "routeKey", "distanceKm", "usageCount", "updatedAt"]
+    },
+    "ClaimMonth": {
+      "title": "ClaimMonth",
+      "description": "Monthly transport reimbursement claim sheet and approval state",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "claimantName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "claimantEfNo": { "type": "string", "maxLength": 20 },
+        "claimantDept": { "type": "string", "maxLength": 80 },
+        "claimantClass": { "type": "string", "enum": ["Exe", "Gen"] },
+        "residence": { "type": "string", "maxLength": 150 },
+        "office": { "type": "string", "maxLength": 150 },
+        "vehicleNo": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["Draft", "Submitted", "Checked", "Approved", "Issued", "Rejected"] },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "checkedBy": { "type": "object" },
+        "approvedBy": { "type": "object" },
+        "issuedBy": { "type": "object" },
+        "totalKm": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "entryCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "monthKey", "claimantName", "claimantEfNo", "claimantDept", "claimantClass", "status", "totalKm", "totalAmount", "entryCount", "createdAt", "updatedAt"]
+    },
+    "ClaimEntry": {
+      "title": "ClaimEntry",
+      "description": "Individual daily journey record belonging to a monthly claim",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "claimMonthId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "entryTime": { "type": "string", "maxLength": 32 },
+        "vehicleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleReg": { "type": "string", "maxLength": 30 },
+        "vehicleType": { "type": "string", "enum": ["Car", "Motor Cycle"] },
+        "ratePerKm": { "type": "number" },
+        "fromLocation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "toLocation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "returnFrom": { "type": "string", "maxLength": 160 },
+        "returnTo": { "type": "string", "maxLength": 160 },
+        "odometerFrom": { "type": "number" },
+        "odometerTo": { "type": "number" },
+        "netKm": { "type": "number" },
+        "parking": { "type": "number" },
+        "others": { "type": "number" },
+        "bus": { "type": "number" },
+        "train": { "type": "number" },
+        "taxiAuto": { "type": "number" },
+        "mileageAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "claimMonthId", "ownerId", "date", "entryTime", "vehicleId", "vehicleReg", "vehicleType", "ratePerKm", "fromLocation", "toLocation", "netKm", "parking", "others", "bus", "train", "taxiAuto", "mileageAmount", "totalAmount", "createdAt", "updatedAt"]
+    },
+    "GlobalSettings": {
+      "title": "GlobalSettings",
+      "description": "Company-wide default rates, limits, and session policy",
+      "type": "object",
+      "properties": {
+        "defaultCarRate": { "type": "number" },
+        "defaultBikeRate": { "type": "number" },
+        "dailyKmLimit": { "type": "number" },
+        "sessionTimeoutMinutes": { "type": "number" },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "allowBillingCycleOverlapDays": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultCarRate", "defaultBikeRate", "dailyKmLimit", "sessionTimeoutMinutes", "companyName", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit trail record for claim and admin actions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 30 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 50 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorId", "actorName", "actorRole", "action", "entityType", "entityId", "details", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app claim workflow alert notifying employees when claims are approved, rejected, returned for correction, checked, or issued",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientRole": { "type": "string", "enum": ["Employee", "Checker", "Approver", "Admin"] },
+        "category": { "type": "string", "enum": ["approved", "rejected", "returned", "checked", "issued", "submitted", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "claimMonthId": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "maxLength": 7 },
+        "claimAmount": { "type": "number" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["info", "success", "warning", "error"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "category", "title", "message", "type", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Employee profile and PII restricted strictly to owner or admin"
+    },
+    "/roles/{userId}": {
+      "schema": { "$ref": "#/entities/RoleAssignment" },
+      "description": "Trusted RBAC roles manageable exclusively by admins"
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Vehicles and mileage rate history"
+    },
+    "/locations/{locationId}": {
+      "schema": { "$ref": "#/entities/Location" },
+      "description": "Shared de-duplicated master list of buildings and sites"
+    },
+    "/routeDistances/{routeId}": {
+      "schema": { "$ref": "#/entities/RouteDistance" },
+      "description": "Learned bidirectional distances between location pairs"
+    },
+    "/claimMonths/{claimMonthId}": {
+      "schema": { "$ref": "#/entities/ClaimMonth" },
+      "description": "Monthly transport reimbursement claim sheets and approval state"
+    },
+    "/claimMonths/{claimMonthId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/ClaimEntry" },
+      "description": "Individual journey entries scoped to a parent monthly claim sheet"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GlobalSettings" },
+      "description": "Global transport reimbursement policy settings"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only audit trail for workflow and administration events"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Per-user claim approval, rejection, and correction alerts"
+    }
+  }
+}
